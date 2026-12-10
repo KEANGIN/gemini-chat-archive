@@ -1,0 +1,359 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Gemini 대화 보관함</title>
+  <style>
+    :root {
+      color-scheme: light;
+      font-family: system-ui, "Malgun Gothic", sans-serif;
+      color: #202a24;
+      background: #f5f6f0;
+      --ink: #202a24;
+      --muted: #526159;
+      --line: #dce1d7;
+      --surface: #fff;
+      --green: #215a42;
+    }
+
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    [hidden] { display: none !important; }
+    button, input, textarea { font: inherit; }
+    button { cursor: pointer; }
+    button:disabled { opacity: 0.55; cursor: default; }
+    a { color: inherit; }
+
+    .bar { background: var(--surface); border-bottom: 1px solid var(--line); }
+    .bar-inner, main { width: min(100% - 32px, 1080px); margin-inline: auto; }
+    .bar-inner, .actions, .editor-head, .record-actions, .dialog-head, .dialog-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .bar-inner, .editor-head, .dialog-head { justify-content: space-between; }
+    .bar-inner { min-height: 76px; flex-wrap: wrap; padding-block: 12px; }
+    .brand { font-size: 1.125rem; font-weight: 750; }
+    .actions { flex-wrap: wrap; }
+
+    button {
+      min-height: 42px;
+      padding: 9px 14px;
+      border: 1px solid var(--line);
+      border-radius: 9px;
+      background: var(--surface);
+      color: var(--ink);
+      font-size: 0.9375rem;
+      font-weight: 650;
+    }
+    button:hover { background: #f0f4ec; }
+    button.primary { border-color: var(--green); background: var(--green); color: #fff; }
+    button.primary:hover { background: #174733; }
+    :focus-visible { outline: 2px solid var(--green); outline-offset: 3px; }
+
+    main { padding-block: clamp(32px, 6vw, 72px); }
+    h1 { margin: 0 0 10px; font-size: clamp(2rem, 6vw, 3.25rem); line-height: 1.14; letter-spacing: -0.055em; }
+    h2 { margin: 0; font-size: 1.125rem; }
+    p { margin: 0; }
+    .intro { color: var(--muted); line-height: 1.65; }
+    .workspace { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 16px; align-items: start; margin-top: 26px; }
+    .editor, .chat { overflow: hidden; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); }
+    .editor-head { padding: 14px 16px; border-bottom: 1px solid var(--line); }
+    .editor-head h2 { flex-shrink: 0; }
+    .record-actions { justify-content: end; flex-wrap: wrap; }
+    textarea { display: block; width: 100%; color: var(--ink); background: var(--surface); line-height: 1.65; resize: vertical; }
+    textarea::placeholder { color: var(--muted); }
+    #markdown { min-height: 410px; padding: 18px 16px; border: 0; }
+    #markdown:focus-visible { outline-offset: -3px; }
+    .notice { min-height: 1.5em; margin-top: 12px; color: var(--green); line-height: 1.55; }
+    .error { color: #a52923; }
+
+    .chat-log { display: flex; flex-direction: column; gap: 15px; height: 305px; overflow: auto; padding: 18px 16px; }
+    .empty-chat, .chat-detail { color: var(--muted); line-height: 1.55; }
+    .turn { align-self: start; max-width: 92%; padding: 10px 12px; background: #f3f5ef; border-radius: 10px; }
+    .turn.user { align-self: end; background: #e7f1e8; }
+    .turn-name { margin-bottom: 5px; font-size: 0.875rem; font-weight: 700; color: var(--green); }
+    .turn-text { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.65; }
+    .chat-form { display: flex; flex-direction: column; gap: 9px; padding: 14px 16px; border-top: 1px solid var(--line); }
+    .chat-label { font-weight: 650; font-size: 0.9375rem; }
+    .chat-input { min-height: 76px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; }
+    .chat-form button { align-self: end; }
+    .chat-detail { padding: 0 16px 14px; font-size: 0.9375rem; }
+    .chat-detail a { text-underline-offset: 3px; }
+
+    dialog { width: min(100% - 32px, 540px); padding: 20px; border: 1px solid var(--line); border-radius: 14px; color: var(--ink); background: var(--surface); }
+    dialog::backdrop { background: rgb(22 33 27 / 42%); }
+    .dialog-head { margin-bottom: 16px; }
+    .dialog-actions { justify-content: end; margin-top: 16px; }
+    .dialog-input { min-height: 106px; padding: 10px; border: 1px solid var(--line); border-radius: 8px; overflow-wrap: anywhere; }
+    .file-input { display: block; width: 100%; padding: 10px; border: 1px solid var(--line); border-radius: 8px; }
+    dialog label { display: block; margin-bottom: 7px; font-weight: 600; }
+    .dialog-note { margin-top: 8px; color: var(--muted); font-size: 0.9375rem; line-height: 1.55; }
+    .dialog-error { margin-top: 8px; }
+
+    @media (max-width: 760px) {
+      .workspace { grid-template-columns: 1fr; }
+      #markdown { min-height: 265px; }
+    }
+
+    @media (max-width: 480px) {
+      .bar-inner, main { width: calc(100% - 24px); }
+      .actions { width: 100%; }
+      .actions button { flex: 1; }
+      .editor-head { padding-inline: 12px; }
+    }
+  .workspace { grid-template-columns: minmax(0, 1fr); }
+  </style>
+</head>
+<body>
+  <!-- 상단에서 공유 주소를 가져오거나, 지금 열린 기록의 공유 주소를 만든다. -->
+  <header class="bar">
+    <div class="bar-inner">
+      <span class="brand">대화 보관함</span>
+      <div class="actions" aria-label="Markdown URL 작업">
+        <button type="button" id="open-import">URL 불러오기</button>
+        <button type="button" id="open-export" class="primary">URL 내보내기</button>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <h1>Gemini 대화 보관함</h1>
+    <p class="intro">기록을 직접 작성하거나 .md 파일을 불러온 뒤, URL로 공유하세요.</p>
+    <div class="workspace">
+      <section class="editor" aria-labelledby="editor-title">
+        <div class="editor-head">
+          <h2 id="editor-title">대화 기록</h2>
+          <div class="record-actions">
+            <button type="button" id="open-file-import">.md 불러오기</button>
+            <button type="button" id="download">.md 다운로드</button>
+          </div>
+        </div>
+        <textarea id="markdown" aria-labelledby="editor-title" placeholder="여기에 Markdown을 작성하거나 붙여넣으세요."></textarea>
+      </section>
+    </div>
+    <p id="status" class="notice" role="status"></p>
+  </main>
+
+  <dialog id="import-dialog" aria-labelledby="import-title">
+    <form id="import-form">
+      <div class="dialog-head">
+        <h2 id="import-title">URL 불러오기</h2>
+        <button type="button" id="close-import">닫기</button>
+      </div>
+      <label for="import-value">공유 주소</label>
+      <textarea id="import-value" class="dialog-input" required spellcheck="false"></textarea>
+      <p id="replace-note" class="dialog-note" hidden>현재 기록이 교체됩니다. 바뀌기 전에 현재 기록을 내보낼 수 있어요.</p>
+      <p id="import-error" class="dialog-error error" role="alert" hidden></p>
+      <div class="dialog-actions"><button type="submit" class="primary">불러오기</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="file-import-dialog" aria-labelledby="file-import-title" aria-describedby="file-import-note">
+    <form id="file-import-form">
+      <div class="dialog-head">
+        <h2 id="file-import-title">Markdown 파일 불러오기</h2>
+        <button type="button" id="close-file-import">닫기</button>
+      </div>
+      <label for="file-import-value">파일 선택</label>
+      <input type="file" id="file-import-value" class="file-input" accept=".md,.markdown,text/markdown" required>
+      <p id="file-import-note" class="dialog-note">적용하면 현재 기록을 교체합니다. </p>
+      <p id="file-import-error" class="dialog-error error" role="alert" hidden></p>
+      <div class="dialog-actions"><button type="submit" id="apply-file" class="primary">적용</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="export-dialog" aria-labelledby="export-title">
+    <div class="dialog-head">
+      <h2 id="export-title">URL 내보내기</h2>
+      <button type="button" id="close-export">닫기</button>
+    </div>
+    <label for="export-value">공유 주소</label>
+    <textarea id="export-value" class="dialog-input" readonly spellcheck="false"></textarea>
+    <p id="export-note" class="dialog-note"></p>
+    <div class="dialog-actions"><button type="button" id="copy" class="primary">복사</button></div>
+    <p id="copy-status" class="dialog-note" role="status"></p>
+  </dialog>
+
+  <script>
+    "use strict";
+
+    // 한글과 이모지를 UTF-8 바이트로 바꾼 뒤, URL에 넣기 쉬운 Base64url로 인코딩한다.
+    function encodeMarkdown(markdown) {
+      let bytesAsText = "";
+      for (const byte of new TextEncoder().encode(markdown)) {
+        bytesAsText += String.fromCharCode(byte);
+      }
+      return btoa(bytesAsText).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
+    }
+
+    // 주소 전체나 주소 조각에서 md 값만 골라 브라우저에서 읽는다.
+    function decodeMarkdown(input) {
+      const fragmentIndex = input.indexOf("#");
+      const data = fragmentIndex < 0 ? "" : new URLSearchParams(input.slice(fragmentIndex + 1)).get("md");
+      if (!data || !/^[A-Za-z0-9_-]+$/.test(data)) {
+        throw new Error("Markdown 공유 주소를 확인해 주세요.");
+      }
+
+      // 잘못된 UTF-8 바이트는 오류로 처리해 손상된 기록의 복원을 막는다.
+      try {
+        const bytesAsText = atob(data.replaceAll("-", "+").replaceAll("_", "/"));
+        const bytes = Uint8Array.from(bytesAsText, (character) => character.charCodeAt(0));
+        return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
+      } catch {
+        throw new Error("공유 주소의 내용이 손상되었습니다.");
+      }
+    }
+
+    const markdown = document.getElementById("markdown");
+    const status = document.getElementById("status");
+    const openImport = document.getElementById("open-import");
+    const importDialog = document.getElementById("import-dialog");
+    const importValue = document.getElementById("import-value");
+    const importError = document.getElementById("import-error");
+    const openFileImport = document.getElementById("open-file-import");
+    const fileDialog = document.getElementById("file-import-dialog");
+    const fileInput = document.getElementById("file-import-value");
+    const fileError = document.getElementById("file-import-error");
+    const applyFile = document.getElementById("apply-file");
+    const exportDialog = document.getElementById("export-dialog");
+    const exportValue = document.getElementById("export-value");
+    const copyStatus = document.getElementById("copy-status");
+
+    function showStatus(message, error = false) {
+      status.textContent = message;
+      status.classList.toggle("error", error);
+    }
+
+    function hasMarkdown() {
+      if (markdown.value) return true;
+      showStatus("먼저 Markdown 내용을 입력해 주세요.", true);
+      markdown.focus();
+      return false;
+    }
+
+    // 두 불러오기 방식 모두 성공했을 때만 기록을 교체하고 채팅 문맥을 갱신한다.
+    function applyArchive(content, message) {
+      markdown.value = content;
+      showStatus(message);
+      markdown.dispatchEvent(new Event("archive:imported"));
+      markdown.focus();
+    }
+
+    openImport.addEventListener("click", () => {
+      importValue.value = "";
+      importError.hidden = true;
+      document.getElementById("replace-note").hidden = !markdown.value;
+      importDialog.showModal();
+      importValue.focus();
+    });
+    document.getElementById("close-import").addEventListener("click", () => importDialog.close());
+    document.getElementById("import-form").addEventListener("submit", (event) => {
+      event.preventDefault();
+      try {
+        const content = decodeMarkdown(importValue.value.trim());
+        importDialog.close();
+        applyArchive(content, "공유 주소에서 Markdown을 불러왔습니다.");
+      } catch (error) {
+        importError.textContent = error.message;
+        importError.hidden = false;
+        importValue.focus();
+      }
+    });
+
+    openFileImport.addEventListener("click", () => {
+      fileInput.value = "";
+      fileInput.disabled = false;
+      applyFile.disabled = false;
+      fileError.hidden = true;
+      fileDialog.showModal();
+      fileInput.focus();
+    });
+    document.getElementById("close-file-import").addEventListener("click", () => fileDialog.close());
+    fileInput.addEventListener("change", () => { fileError.hidden = true; });
+    document.getElementById("file-import-form").addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const file = fileInput.files[0];
+      if (!file || applyFile.disabled) return;
+
+      fileError.hidden = true;
+      fileInput.disabled = true;
+      applyFile.disabled = true;
+      try {
+        const content = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(await file.arrayBuffer());
+        // 읽는 동안 닫았거나 새 파일을 골랐다면 이전 결과를 적용하지 않는다.
+        if (!fileDialog.open || fileInput.files[0] !== file) return;
+        if (!content.trim()) {
+          fileError.textContent = "내용이 들어 있는 Markdown 파일을 선택해 주세요.";
+          fileError.hidden = false;
+          return;
+        }
+        fileDialog.close();
+        applyArchive(content, "Markdown 파일을 적용했습니다.");
+      } catch {
+        if (fileDialog.open && fileInput.files[0] === file) {
+          fileError.textContent = "파일을 읽지 못했습니다. UTF-8로 저장한 Markdown 파일을 선택해 주세요.";
+          fileError.hidden = false;
+        }
+      } finally {
+        if (fileInput.files[0] === file) {
+          fileInput.disabled = false;
+          applyFile.disabled = false;
+        }
+      }
+    });
+
+    document.getElementById("open-export").addEventListener("click", () => {
+      if (!hasMarkdown()) return;
+      showStatus("");
+      const fragment = `#md=${encodeMarkdown(markdown.value)}`;
+      const isLocalFile = location.protocol === "file:";
+      // HTML 파일을 직접 연 경우에는 다른 곳에서 불러올 수 있도록 로컬 경로를 빼고 전달한다.
+      exportValue.value = isLocalFile ? fragment : `${location.href.split("#", 1)[0]}${fragment}`;
+      const notes = [];
+      if (isLocalFile) notes.push("이 주소 조각을 복사해 같은 페이지의 URL 불러오기에 붙여넣으세요.");
+      if (exportValue.value.length > 8000) notes.push("주소가 길어 일부 앱에서 잘릴 수 있습니다. .md 파일로도 보관할 수 있어요.");
+      document.getElementById("export-note").textContent = notes.join(" ");
+      copyStatus.textContent = "";
+      exportDialog.showModal();
+      exportValue.select();
+    });
+    document.getElementById("close-export").addEventListener("click", () => exportDialog.close());
+    document.getElementById("copy").addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(exportValue.value);
+        copyStatus.textContent = "복사했습니다.";
+      } catch {
+        exportValue.select();
+        copyStatus.textContent = "선택된 주소를 복사해 주세요.";
+      }
+    });
+
+    document.getElementById("download").addEventListener("click", () => {
+      if (!hasMarkdown()) return;
+      // 편집기 내용을 브라우저에서 파일로 만들고, 다운로드 요청 후 임시 주소를 해제한다.
+      const file = new Blob([markdown.value], { type: "text/markdown;charset=utf-8" });
+      const fileUrl = URL.createObjectURL(file);
+      const link = document.createElement("a");
+      link.href = fileUrl;
+      link.download = "대화-기록.md";
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(fileUrl), 3000);
+      showStatus("Markdown 파일 다운로드를 요청했습니다.");
+    });
+
+    // 공유 링크로 처음 들어온 경우 붙여넣기 없이 기록을 복원한다.
+    if (location.hash.startsWith("#md=")) {
+      try {
+        markdown.value = decodeMarkdown(location.hash);
+        showStatus("공유 주소에서 Markdown을 불러왔습니다.");
+      } catch (error) {
+        showStatus(error.message, true);
+      }
+    }
+  </script>
+</body>
+</html>
